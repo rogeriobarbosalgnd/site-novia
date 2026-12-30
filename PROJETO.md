@@ -63,6 +63,23 @@ Projetos Lovable criados **a partir de 13/05/2026** saem com TanStack Start e **
 2. **Nunca exportar e auto-hospedar** um projeto Lovable sem resolver renderização — o export perde a correção de renderização da hospedagem da Lovable.
 3. **Todo site entregue passa pelo `qa-agentico` antes de ir ao cliente.** Sem exceção. É o que transforma "deve funcionar" em "funciona, aqui está o log".
 
+### 2.4 Onde cada coisa roda — correção de arquitetura
+
+Erro da versão anterior: eu tratei a sessão de desenvolvimento como se fosse também o ambiente de execução. Não é, e isso tem consequência direta no projeto.
+
+**O container da sessão de desenvolvimento tem um único ponto de saída, por proxy com lista de hosts permitidos.** Alcançar o domínio de um prospect exige autorização host a host. Para auditar milhares de empresas, isso é inviável por construção — não é atrito, é impedimento.
+
+| Camada | Onde roda | Por quê |
+|---|---|---|
+| **Construção** — código dos agentes, templates, auditor, scripts | Sessão de desenvolvimento (este container) | Rede restrita não atrapalha: aqui não se alcança prospect |
+| **Execução do pipeline** — descoberta, enriquecimento, auditoria, disparo | **n8n próprio (`n8n.novia.live`)** | Rede aberta, já de pé, custo incremental zero, roda em cron sem sessão ligada |
+| **Produção de site** | Lovable (pagante) / gerador estático (demo) | — |
+| **Teste de operabilidade do site NOSSO** | n8n ou runner com Playwright | Precisa alcançar o site publicado |
+
+**Consequência prática:** `tools/auditor.cjs` foi escrito para rodar fora daqui. Sem dependência quando recebe HTML salvo; com Playwright quando busca ao vivo (`--url`). O n8n chama o script, guarda o laudo, devolve para a fila.
+
+**Consequência para o cronograma:** a Semana 1 ganha uma tarefa zero — subir o auditor no n8n e ligar o gatilho. Meio dia de trabalho. Sem isso, nenhum laudo sai em volume.
+
 ### 2.3 Regra de imagem
 
 - **Demo privado:** usa as fotos públicas do próprio cliente (perfil do Google). É o conteúdo dele, mostrado de volta para ele.
@@ -290,6 +307,7 @@ Mês 1, hipótese conservadora: 300 leads → 18 respostas → 2 fechamentos no 
 
 | Semana | Entrega | Critério de pronto |
 |---|---|---|
+| **0** | Auditor publicado no n8n com gatilho ligado | Um laudo gerado via n8n de ponta a ponta |
 | **1** | `cacador-bh`, `enriquecedor`, `auditor-operabilidade` no ar. Universo dos 5 nichos medido. Auditoria rodada em 100 empresas reais de BH | 100 laudos gerados, taxa de falha por requisito medida |
 | **2** | Template estático agent-ready + `qa-agentico` + selo. 5 demos de teste gerados e aprovados no teste de ponta a ponta | Playwright agenda com sucesso em 5/5 demos |
 | **3** | `estrategista-outbound`, `redator-abordagem`, `operador-cadencia`. Domínios aquecendo. Primeiro lote de 100 abordagens | Taxa de resposta medida, não estimada |
@@ -307,7 +325,8 @@ Mês 1, hipótese conservadora: 300 leads → 18 respostas → 2 fechamentos no 
 | 4 | **Campo de telefone/site/horário no Places pode estar no tier caro** (US$ 20/mil) | Baixa | Orçado no pior caso. Confirmar na primeira chamada |
 | 5 | **Entregabilidade de e-mail frio** | Média | Domínios separados, aquecimento, volume baixo. SES fora do frio |
 | 6 | **Nenhum padrão de "site para agente" venceu ainda** | Média | Por isso os 6 requisitos simultâneos. Custa pouco, cobre qualquer rota |
-| 7 | **Commodity.** Hospedagens já embutem verificação de prontidão para agente | Alta no médio prazo | Defesa não é o site: é o dado vivo e o selo testado. E o tier 3 (sistema), que não é commodity |
+| 7 | **Execução presa a ambiente de rede restrita.** Pipeline não roda na sessão de desenvolvimento | Resolvido | Pipeline vai para o n8n. Ver 2.4 |
+| 8 | **Commodity.** Hospedagens já embutem verificação de prontidão para agente | Alta no médio prazo | Defesa não é o site: é o dado vivo e o selo testado. E o tier 3 (sistema), que não é commodity |
 
 ---
 
